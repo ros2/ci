@@ -25,10 +25,11 @@ class ConsoleCohesionOnFailureEventHandler(EventHandlerExtensionPoint):
     - the job returned a non-zero code,
     - a test failure was reported (ctest failures leave the job rc at 0),
     - the tests had to be retried, i.e. a flaky test (ctest was re-invoked
-      with ``--rerun-failed``, or pytest printed ``RERUN``).
+      with ``--rerun-failed``, or pytest printed ``RERUN``),
+    - the job wrote anything to stderr (e.g. compiler warnings); the full
+      output is printed so the warnings come with their context.
 
-    For all other jobs only the stderr output (if any) is printed, so that
-    warnings stay visible; stdout is discarded.
+    The output of all other jobs is discarded.
     """
 
     # disabled by default, enable with `--event-handlers
@@ -81,19 +82,14 @@ class ConsoleCohesionOnFailureEventHandler(EventHandlerExtensionPoint):
                 return
             if data.rc:
                 reasons.insert(0, 'return code {}'.format(data.rc))
-            if reasons:
-                if lines:
-                    self._print_block(
-                        'output', data.identifier, reasons, lines)
-            elif stderr_lines:
-                self._print_block(
-                    'stderr', data.identifier, [], stderr_lines)
+            if stderr_lines:
+                reasons.append('stderr output')
+            if reasons and lines:
+                self._print_block(data.identifier, reasons, lines)
 
     @staticmethod
-    def _print_block(kind, identifier, reasons, lines):
-        title = '{}: {}'.format(kind, identifier)
-        if reasons:
-            title += ' ({})'.format(', '.join(reasons))
+    def _print_block(identifier, reasons, lines):
+        title = 'output: {} ({})'.format(identifier, ', '.join(reasons))
         msg = '--- {}\n'.format(title) + \
             b''.join(lines).decode(errors='replace') + '---'
         print(msg, flush=True)
