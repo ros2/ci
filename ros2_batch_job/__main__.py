@@ -379,6 +379,16 @@ def run(args, build_function, blacklisted_package_names=None):
 
         colcon_script = which('colcon')
 
+        # Make the event handler that only prints output of unsuccessful jobs
+        # available to colcon. The directory ships its own .dist-info, so putting
+        # it on PYTHONPATH registers the entry point without a pip install (which
+        # would need wheel or a newer setuptools than some images provide).
+        console_on_failure_path = os.path.abspath(os.path.join(
+            os.path.dirname(__file__), '..', 'colcon_console_on_failure'))
+        os.environ['PYTHONPATH'] = os.pathsep.join(
+            [console_on_failure_path] +
+            ([os.environ['PYTHONPATH']] if os.environ.get('PYTHONPATH') else []))
+
         # Fetch colcon mixins
         if args.colcon_mixin_url:
             print('# BEGIN SUBSECTION: Fetch colcon mixins')
