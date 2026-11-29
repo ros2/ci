@@ -326,7 +326,7 @@ echo "# END SECTION"
     'publisher_xunit',
 ))@
     <hudson.tasks.ArtifactArchiver>
-      <artifacts>ws/colcon_logs.tar.gz,work space/colcon_logs.tar.gz</artifacts>
+      <artifacts>ws/log/**,work space/log/**</artifacts>
       <allowEmptyArchive>true</allowEmptyArchive>
       <onlyIfSuccessful>false</onlyIfSuccessful>
       <fingerprint>false</fingerprint>

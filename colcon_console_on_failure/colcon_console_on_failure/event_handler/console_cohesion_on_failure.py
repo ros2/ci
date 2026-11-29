@@ -23,6 +23,7 @@ class ConsoleCohesionOnFailureEventHandler(EventHandlerExtensionPoint):
 
     Output is buffered per job and printed when the job ends if:
     - the job returned a non-zero code,
+    - the job was aborted (SIGINT), so the output so far is not lost,
     - a test failure was reported (ctest failures leave the job rc at 0),
     - the tests had to be retried, i.e. a flaky test (ctest was re-invoked
       with ``--rerun-failed``, or pytest printed ``RERUN``),
@@ -79,8 +80,8 @@ class ConsoleCohesionOnFailureEventHandler(EventHandlerExtensionPoint):
             stderr_lines = self._stderr_lines.pop(job, [])
             reasons = self._reasons.pop(job, [])
             if data.rc == SIGINT_RESULT:
-                return
-            if data.rc:
+                reasons.insert(0, 'aborted')
+            elif data.rc:
                 reasons.insert(0, 'return code {}'.format(data.rc))
             if stderr_lines:
                 reasons.append('stderr output')
