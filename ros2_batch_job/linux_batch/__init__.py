@@ -31,9 +31,11 @@ class LinuxBatchJob(BatchJob):
         # Assume machines won't crosstalk even if they have the same default ROS_DOMAIN_ID
         if 'ROS_DOMAIN_ID' not in os.environ:
             os.environ['ROS_DOMAIN_ID'] = '1'
-        # Check for ccache's directory, as installed by apt-get
-        ccache_exe_dir = '/usr/lib/ccache'
-        if os.path.isdir(ccache_exe_dir):
+        # Check for ccache's directory, as installed by apt-get or dnf
+        ccache_exe_dirs = [
+            d for d in ('/usr/lib/ccache', '/usr/lib64/ccache') if os.path.isdir(d)]
+        if ccache_exe_dirs:
+            ccache_exe_dir = ccache_exe_dirs[0]
             self.use_ccache = True
             os.environ['PATH'] = ccache_exe_dir + os.pathsep +\
                 os.environ.get('PATH', '')
@@ -50,6 +52,12 @@ class LinuxBatchJob(BatchJob):
             # ("Could not use precompiled header"). See ccache(1),
             # PRECOMPILED HEADERS.
             os.environ['CCACHE_SLOPPINESS'] = 'pch_defines,time_macros'
+            # Each job builds in its own Jenkins workspace. Hash paths relative
+            # to it, so that jobs can use each other's cache entries, but keep
+            # absolute paths in the compiler output for the warnings report.
+            os.environ['CCACHE_BASEDIR'] = os.path.abspath(self.args.workspace)
+            os.environ['CCACHE_NOHASHDIR'] = 'true'
+            os.environ['CCACHE_ABSSTDERR'] = 'true'
             print('# BEGIN SUBSECTION: ccache stats (before)')
             self.run(['ccache', '-s'])
             print('# END SUBSECTION')

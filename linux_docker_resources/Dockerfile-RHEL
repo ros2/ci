@@ -16,6 +16,7 @@ ADD ros_bootstrap.repo /etc/yum.repos.d/ros_bootstrap.repo
 
 # Install foundation packages
 RUN dnf install \
+    ccache \
     cmake \
     gcc-c++ \
     git \
