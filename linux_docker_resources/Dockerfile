@@ -175,11 +175,15 @@ RUN apt-get update && apt-get install --no-install-recommends -y python3-pexpect
 
 # Get and install the RTI Connext web binaries.
 # RTI Connext web binaries installation is only supported on x86_64.
+# The source directories are submodules. If they are not checked out they are empty,
+# and the resulting image contains no Connext files (use --ignore-rmw rmw_connextdds with it).
 COPY rticonnextdds-src/ /tmp/rticonnextdds-src
 
 # Join the correct Connext version files based on the value of ROS_DISTRO.
 RUN \
-if test ${ROS_DISTRO} = jazzy -o ${ROS_DISTRO} = humble; then \
+if test -z "$(ls /tmp/rticonnextdds-src/rti_connext_dds-* 2>/dev/null)"; then \
+  echo "No Connext installers found, building an image without them"; \
+elif test ${ROS_DISTRO} = jazzy -o ${ROS_DISTRO} = humble; then \
   for splitpkg in \
     /tmp/rticonnextdds-src/rti_connext_dds-6.0.1-pro-host-x64Linux.run \
     /tmp/rticonnextdds-src/rti_connext_dds-6.0.1.25-pro-host-x64Linux.rtipkg \
@@ -201,13 +205,13 @@ else \
 fi
 
 # Make the RTI Connext installation script executable. For any version of Connext.
-RUN chmod 755 /tmp/rticonnextdds-src/rti_connext_dds-*-pro-host-x64Linux.run
+RUN find /tmp/rticonnextdds-src -name "rti_connext_dds-*-pro-host-x64Linux.run" -exec chmod 755 {} +
 
 # Add the connextdds installation script used in entry_point.sh
 ADD rti_web_binaries_install_script.py /tmp/rti_web_binaries_install_script.py
 
 # Add the RTI license file.
-ADD rticonnextdds-license/rti_license.dat /tmp/rti_license.dat
+COPY rticonnextdds-license/ /tmp/rticonnextdds-license
 
 # Install the eProsima dependencies.
 RUN apt-get update && apt-get install --no-install-recommends -y libasio-dev libssl-dev libtinyxml2-dev valgrind

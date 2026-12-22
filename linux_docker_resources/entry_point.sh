@@ -179,7 +179,7 @@ install_connextdds() {
     esac
 
     # Use a proper license for testing.
-    mv /tmp/rti_license.dat /home/rosbuild/rti_license.dat
+    mv /tmp/rticonnextdds-license/rti_license.dat /home/rosbuild/rti_license.dat
     export RTI_LICENSE_FILE=/home/rosbuild/rti_license.dat
     return 0
 }
