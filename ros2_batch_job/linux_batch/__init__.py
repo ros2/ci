@@ -39,6 +39,10 @@ class LinuxBatchJob(BatchJob):
             self.use_ccache = True
             os.environ['PATH'] = ccache_exe_dir + os.pathsep +\
                 os.environ.get('PATH', '')
+            # The RHEL image sets CMAKE_PREFIX_PATH=/usr, which CMake searches
+            # before PATH, so name the ccache compilers explicitly.
+            os.environ['CC'] = os.path.join(ccache_exe_dir, 'cc')
+            os.environ['CXX'] = os.path.join(ccache_exe_dir, 'c++')
             # The Docker image is rebuilt from scratch on every job, so the
             # compiler binary's mtime changes even when its content (and the
             # apt package providing it) hasn't. ccache's default
