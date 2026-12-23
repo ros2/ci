@@ -13,7 +13,6 @@
 # limitations under the License.
 
 import os
-import subprocess
 
 from ..batch_job import BatchJob
 from ..util import log
@@ -65,7 +64,9 @@ class LinuxBatchJob(BatchJob):
             os.environ['CCACHE_ABSSTDERR'] = 'true'
             print('# BEGIN SUBSECTION: ccache stats (before)')
             self.run(['ccache', '-s'])
-            self.ccache_stats_before = self._ccache_stats()
+            # Reset the counters, but not the cache, so that the stats printed
+            # after the build cover only this build.
+            self.run(['ccache', '-z'])
             print('# END SUBSECTION')
         else:
             warn('ccache does not appear to be installed; not modifying PATH')
@@ -74,27 +75,7 @@ class LinuxBatchJob(BatchJob):
         if self.use_ccache:
             print('# BEGIN SUBSECTION: ccache stats (after)')
             self.run(['ccache', '-s'])
-            self._print_ccache_build_stats()
             print('# END SUBSECTION')
-
-    def _ccache_stats(self):
-        output = subprocess.check_output(['ccache', '--print-stats'], text=True)
-        return {key: int(value) for key, value in map(str.split, output.splitlines())}
-
-    def _print_ccache_build_stats(self):
-        # 'ccache -s' prints totals since the agent's cache was created, so
-        # print what this build added to them, on one line that is easy to parse.
-        after = self._ccache_stats()
-
-        def added(key):
-            return after.get(key, 0) - self.ccache_stats_before.get(key, 0)
-
-        hits = added('direct_cache_hit') + added('preprocessed_cache_hit')
-        misses = added('cache_miss')
-        hit_rate = 100 * hits / (hits + misses) if hits + misses else 0
-        print('ccache build stats: hits={} misses={} hit_rate={:.1f}% cleanups={} size_gib={:.1f}'
-              .format(hits, misses, hit_rate, added('cleanups_performed'),
-                      after.get('cache_size_kibibyte', 0) / 2**20))
 
     def show_env(self):
         # Show the env
