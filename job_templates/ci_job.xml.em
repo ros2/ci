@@ -39,7 +39,6 @@
     build_args_default=build_args_default,
     test_args_default=test_args_default,
     compile_with_clang_default=compile_with_clang_default,
-    enable_coverage_default=enable_coverage_default,
     os_name=os_name,
 ))@
   </properties>
@@ -95,7 +94,6 @@ use_connextdds: ${build.buildVariableResolver.resolve('CI_USE_CONNEXTDDS')}, <br
 use_connext_debs: ${build.buildVariableResolver.resolve('CI_USE_CONNEXT_DEBS')}, <br/>
 use_cyclonedds: ${build.buildVariableResolver.resolve('CI_USE_CYCLONEDDS')}, <br/>
 use_fastrtps_static: ${build.buildVariableResolver.resolve('CI_USE_FASTRTPS_STATIC')}, <br/>
-use_fastrtps_dynamic: ${build.buildVariableResolver.resolve('CI_USE_FASTRTPS_DYNAMIC')}, <br/>
 ci_branch: ${build.buildVariableResolver.resolve('CI_SCRIPTS_BRANCH')}, <br/>
 repos_url: ${build.buildVariableResolver.resolve('CI_ROS2_REPOS_URL')}, <br/>
 supplemental_repos_url: ${build.buildVariableResolver.resolve('CI_ROS2_SUPPLEMENTAL_REPOS_URL')}, <br/>
@@ -110,8 +108,7 @@ colcon_mixin_url: ${build.buildVariableResolver.resolve('CI_COLCON_MIXIN_URL')},
 cmake_build_type: ${build.buildVariableResolver.resolve('CI_CMAKE_BUILD_TYPE')}, <br/>
 build_args: ${build.buildVariableResolver.resolve('CI_BUILD_ARGS')}, <br/>
 test_args: ${build.buildVariableResolver.resolve('CI_TEST_ARGS')}, <br/>
-compile_with_clang: ${build.buildVariableResolver.resolve('CI_COMPILE_WITH_CLANG')}, <br/>
-coverage: ${build.buildVariableResolver.resolve('CI_ENABLE_COVERAGE')}\
+compile_with_clang: ${build.buildVariableResolver.resolve('CI_COMPILE_WITH_CLANG')}\
 """);]]>
         </script>
           <sandbox>false</sandbox>
@@ -143,9 +140,6 @@ fi
 if [ "$CI_USE_FASTRTPS_STATIC" = "false" ]; then
   export CI_ARGS="$CI_ARGS --ignore-rmw rmw_fastrtps_cpp"
 fi
-if [ "$CI_USE_FASTRTPS_DYNAMIC" = "false" ]; then
-  export CI_ARGS="$CI_ARGS --ignore-rmw rmw_fastrtps_dynamic_cpp"
-fi
 if [ "$CI_USE_CONNEXT_DEBS" = "true" ]; then
   export CI_ARGS="$CI_ARGS --connext-debs"
   export DOCKER_BUILD_ARGS="$DOCKER_BUILD_ARGS --build-arg INSTALL_CONNEXT_DEBS=$CI_USE_CONNEXT_DEBS"
@@ -169,9 +163,6 @@ fi
 if [ "$CI_COMPILE_WITH_CLANG" = "true" ]; then
   export CI_ARGS="$CI_ARGS --compile-with-clang"
   export DOCKER_BUILD_ARGS="${DOCKER_BUILD_ARGS} --build-arg COMPILE_WITH_CLANG=$CI_COMPILE_WITH_CLANG"
-fi
-if [ "$CI_ENABLE_COVERAGE" = "true" ]; then
-  export CI_ARGS="$CI_ARGS --coverage"
 fi
 if [ -n "${CI_ROS_DISTRO+x}" ]; then
   export DOCKER_BUILD_ARGS="${DOCKER_BUILD_ARGS} --build-arg ROS_DISTRO=${CI_ROS_DISTRO}"
@@ -277,9 +268,6 @@ if "!CI_USE_CYCLONEDDS!" == "false" (
 if "!CI_USE_FASTRTPS_STATIC!" == "false" (
   set "CI_ARGS=!CI_ARGS! --ignore-rmw rmw_fastrtps_cpp"
 )
-if "!CI_USE_FASTRTPS_DYNAMIC!" == "false" (
-  set "CI_ARGS=!CI_ARGS! --ignore-rmw rmw_fastrtps_dynamic_cpp"
-)
 if "!CI_USE_CONNEXT_DEBS!" == "true" (
   set "CI_ARGS=!CI_ARGS! --connext-debs"
 )
@@ -301,9 +289,6 @@ if "!CI_CMAKE_BUILD_TYPE!" NEQ "None" (
 )
 if "!CI_COMPILE_WITH_CLANG!" == "true" (
   set "CI_ARGS=!CI_ARGS! --compile-with-clang"
-)
-if "!CI_ENABLE_COVERAGE!" == "true" (
-  set "CI_ARGS=!CI_ARGS! --coverage"
 )
 set "CI_ARGS=!CI_ARGS! --visual-studio-version !CI_VISUAL_STUDIO_VERSION!"
 if "!CI_BUILD_ARGS!" NEQ "" (
@@ -329,15 +314,13 @@ echo "# END SECTION"
 @[else]@
 @{ assert False, 'Unknown os_name: ' + os_name }@
 @[end if]</command>
+      <configuredLocalRules />
     </hudson.tasks.@(shell_type)>
   </builders>
   <publishers>
 @(SNIPPET(
     'publisher_warnings_ng',
     os_name=os_name,
-))@
-@(SNIPPET(
-    'publisher_cobertura',
 ))@
 @(SNIPPET(
     'publisher_xunit',
@@ -350,7 +333,7 @@ echo "# END SECTION"
     </hudson.tasks.Mailer>
 @[end if]@
   </publishers>
-<buildWrappers>
+  <buildWrappers>
 @[if build_timeout_mins]@
     <hudson.plugins.build__timeout.BuildTimeoutWrapper plugin="build-timeout@@1.41">
       <strategy class="hudson.plugins.build_timeout.impl.AbsoluteTimeOutStrategy">
@@ -371,6 +354,7 @@ echo "# END SECTION"
         <string>github-access-key</string>
       </credentialIds>
       <ignoreMissing>false</ignoreMissing>
+      <timeout>1</timeout>
     </com.cloudbees.jenkins.plugins.sshagent.SSHAgentBuildWrapper>
 @[end if]@
   </buildWrappers>

@@ -3,7 +3,6 @@
   <actions/>
   <description>
     Launches a build of the CI job for each supported platform with the same set of parameters.
-    Use of RTI Connext will always be disabled on aarch64 jobs.
   </description>
   <keepDependencies>false</keepDependencies>
   <properties>
@@ -38,7 +37,6 @@
     build_args_default=build_args_default,
     test_args_default=test_args_default,
     compile_with_clang_default=compile_with_clang_default,
-    enable_coverage_default=enable_coverage_default,
     os_name=None,
 ))@
   </properties>
@@ -51,8 +49,8 @@
   <triggers/>
   <concurrentBuild>false</concurrentBuild>
   <builders>
-  <hudson.tasks.Shell>
-    <command>
+    <hudson.tasks.Shell>
+      <command>
       case "$CI_ROS_DISTRO" in
           jazzy|humble|kilted)
             echo "$CI_ROS_DISTRO targets an EOL Windows version. Skipping Windows CI"
@@ -63,8 +61,8 @@
           ;;
       esac
     </command>
-    <configuredLocalRules/>
-  </hudson.tasks.Shell>
+      <configuredLocalRules />
+    </hudson.tasks.Shell>
     <hudson.plugins.groovy.SystemGroovy plugin="groovy@@537.v741a_5a_f1b_581">
       <source class="hudson.plugins.groovy.StringSystemScriptSource">
         <script plugin="script-security@@1415.v9a_f9b_3a_c253d">
@@ -130,16 +128,6 @@ for (item in predicted_jobs) {
         <hudson.plugins.parameterizedtrigger.BuildTriggerConfig>
           <configs>
             <hudson.plugins.parameterizedtrigger.CurrentBuildParameters/>
-@[  if os_name in ['linux-aarch64']]@
-            <hudson.plugins.parameterizedtrigger.BooleanParameters>
-              <configs>
-                <hudson.plugins.parameterizedtrigger.BooleanParameterConfig>
-                  <name>CI_USE_CONNEXTDDS</name>
-                  <value>false</value>
-                </hudson.plugins.parameterizedtrigger.BooleanParameterConfig>
-              </configs>
-            </hudson.plugins.parameterizedtrigger.BooleanParameters>
-@[  end if]@
 @[  if os_name in ['windows']]@
             <hudson.plugins.parameterizedtrigger.BooleanParameters>
               <configs>
@@ -150,13 +138,23 @@ for (item in predicted_jobs) {
               </configs>
             </hudson.plugins.parameterizedtrigger.BooleanParameters>
             <hudson.plugins.parameterizedtrigger.FileBuildParameters>
-            <!-- Prevent runs for EOL Windows distros, this matches the shell step above -->
+@# Prevent runs for EOL Windows distros, this matches the shell step above
               <propertiesFile>trigger_win_build.properties</propertiesFile>
               <failTriggerOnMissing>true</failTriggerOnMissing>
               <textParamValueOnNewLine>false</textParamValueOnNewLine>
               <useMatrixChild>false</useMatrixChild>
               <onlyExactRuns>false</onlyExactRuns>
             </hudson.plugins.parameterizedtrigger.FileBuildParameters>
+@[  end if]@
+@[  if os_data['use_connext_debs_default'] == 'true']@
+            <hudson.plugins.parameterizedtrigger.BooleanParameters>
+              <configs>
+                <hudson.plugins.parameterizedtrigger.BooleanParameterConfig>
+                  <name>CI_USE_CONNEXT_DEBS</name>
+                  <value>@(os_data['use_connext_debs_default'])</value>
+                </hudson.plugins.parameterizedtrigger.BooleanParameterConfig>
+              </configs>
+            </hudson.plugins.parameterizedtrigger.BooleanParameters>
 @[  end if]@
           </configs>
           <projects>@(os_data['job_name'])</projects>

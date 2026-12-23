@@ -37,7 +37,7 @@
     cmake_build_type=cmake_build_type,
     build_args_default=build_args_default,
     os_name=os_name,
-    use_isolated_default=False,
+    use_isolated_default='false',
 ))@
 @(SNIPPET(
     'property_parameter-definition_rmw_implementations',
@@ -113,7 +113,6 @@ use_connextdds: ${build.buildVariableResolver.resolve('CI_USE_CONNEXTDDS')}, <br
 use_connext_debs: ${build.buildVariableResolver.resolve('CI_USE_CONNEXT_DEBS')}, <br/>
 use_cyclonedds: ${build.buildVariableResolver.resolve('CI_USE_CYCLONEDDS')}, <br/>
 use_fastrtps_static: ${build.buildVariableResolver.resolve('CI_USE_FASTRTPS_STATIC')}, <br/>
-use_fastrtps_dynamic: ${build.buildVariableResolver.resolve('CI_USE_FASTRTPS_DYNAMIC')}, <br/>
 isolated: ${build.buildVariableResolver.resolve('CI_ISOLATED')}, <br/>
 colcon_mixin_url: ${build.buildVariableResolver.resolve('CI_COLCON_MIXIN_URL')}, <br/>
 cmake_build_type: ${build.buildVariableResolver.resolve('CI_CMAKE_BUILD_TYPE')}, <br/>
@@ -146,9 +145,6 @@ if [ "$CI_USE_CYCLONEDDS" = "false" ]; then
 fi
 if [ "$CI_USE_FASTRTPS_STATIC" = "false" ]; then
   export CI_ARGS="$CI_ARGS --ignore-rmw rmw_fastrtps_cpp"
-fi
-if [ "$CI_USE_FASTRTPS_DYNAMIC" = "false" ]; then
-  export CI_ARGS="$CI_ARGS --ignore-rmw rmw_fastrtps_dynamic_cpp"
 fi
 if [ "$CI_USE_CONNEXT_DEBS" = "true" ]; then
   export DOCKER_BUILD_ARGS="${DOCKER_BUILD_ARGS} --build-arg INSTALL_CONNEXT_DEBS=$CI_USE_CONNEXT_DEBS"
@@ -270,9 +266,6 @@ if "!CI_USE_CYCLONEDDS!" == "false" (
 if "!CI_USE_FASTRTPS_STATIC!" == "false" (
   set "CI_ARGS=!CI_ARGS! --ignore-rmw rmw_fastrtps_cpp"
 )
-if "!CI_USE_FASTRTPS_DYNAMIC!" == "false" (
-  set "CI_ARGS=!CI_ARGS! --ignore-rmw rmw_fastrtps_dynamic_cpp"
-)
 if "!CI_USE_CONNEXT_DEBS!" == "true" (
   set "CI_ARGS=!CI_ARGS! --connext-debs"
 )
@@ -317,15 +310,13 @@ echo "# END SECTION"
 @[else]@
 @{ assert False, 'Unknown os_name: ' + os_name }@
 @[end if]</command>
+      <configuredLocalRules />
     </hudson.tasks.@(shell_type)>
   </builders>
   <publishers>
 @(SNIPPET(
     'publisher_warnings_ng',
     os_name=os_name,
-))@
-@(SNIPPET(
-    'publisher_cobertura',
 ))@
 @(SNIPPET(
     'publisher_xunit',
@@ -337,6 +328,7 @@ echo "# END SECTION"
       <fingerprint>false</fingerprint>
       <defaultExcludes>true</defaultExcludes>
       <caseSensitive>true</caseSensitive>
+      <followSymlinks>true</followSymlinks>
     </hudson.tasks.ArtifactArchiver>
 @[if mailer_recipients]@
     <hudson.tasks.Mailer plugin="mailer@@534.v1b_36f5864073">
@@ -357,6 +349,7 @@ echo "# END SECTION"
         <string>github-access-key</string>
       </credentialIds>
       <ignoreMissing>false</ignoreMissing>
+      <timeout>1</timeout>
     </com.cloudbees.jenkins.plugins.sshagent.SSHAgentBuildWrapper>
 @[end if]@
   </buildWrappers>

@@ -16,6 +16,7 @@ ADD ros_bootstrap.repo /etc/yum.repos.d/ros_bootstrap.repo
 
 # Install foundation packages
 RUN dnf install \
+    ccache \
     cmake \
     gcc-c++ \
     git \
@@ -121,7 +122,7 @@ RUN dnf install \
     pkgconfig \
     procps-ng \
     $(if test ${EL_RELEASE/.*/} != 8; then echo pybind11-devel; fi) \
-    $(if test ${EL_RELEASE/.*/} > 9; then echo python3-nanobind; fi) \
+    $(if test ${EL_RELEASE/.*/} -gt 9; then echo python3-nanobind; fi) \
     python3-PyYAML \
     python3-argcomplete \
     $(if test ${EL_RELEASE/.*/} != 8; then echo python3-babeltrace; fi) \
