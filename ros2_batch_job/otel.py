@@ -1,0 +1,162 @@
+# Copyright 2026 Open Source Robotics Foundation, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""
+OpenTelemetry traces of a CI job, written as OTLP JSON files.
+
+Installs colcon-opentelemetry next to the workspace and puts it on
+PYTHONPATH, so colcon writes a trace of each build and test into
+<workspace>/log/<verb>_<time>/otel. This module adds one trace for the whole
+job, with a span per phase (repository import, colcon build, colcon test,
+...) in <workspace>/log/otel_job, and passes TRACEPARENT to colcon so its
+spans nest under the phase that runs it. Everything under log/ is archived
+by the job.
+
+Nothing here may fail the build: any error disables the tracing.
+"""
+
+import atexit
+import os
+import subprocess
+import sys
+import time
+
+from .util import info
+
+COLCON_OPENTELEMETRY = (
+    'colcon-opentelemetry @ git+https://github.com/mjcarroll/'
+    'colcon-opentelemetry@b38f70629775f286e971998cab0be60910ea7013')
+
+# Wheels only: no builds on images with old setuptools. The OTLP network
+# exporters are left out, nothing on the farm receives OTLP yet.
+WHEELS = (
+    'opentelemetry-api==1.46.2',
+    'opentelemetry-sdk==1.46.2',
+    'opentelemetry-semantic-conventions==0.67b2',
+    'opentelemetry-exporter-otlp-proto-common==1.46.2',
+    'opentelemetry-proto==1.46.2',
+    'protobuf>=5,<8',
+    'typing_extensions>=4.5',
+)
+
+_state = {}
+
+
+def setup(workspace, attributes=None):
+    """Install colcon-opentelemetry and start the job trace."""
+    target = os.path.abspath(os.path.join(workspace, '.colcon_otel'))
+    try:
+        pip = [sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check',
+               '--no-warn-script-location', '--target', target, '--no-deps']
+        subprocess.run(pip + ['--only-binary', ':all:'] + list(WHEELS), check=True)
+        subprocess.run(pip + [COLCON_OPENTELEMETRY], check=True)
+    except (OSError, subprocess.CalledProcessError) as e:
+        info('colcon-opentelemetry not installed, no traces: {0}', fargs=(e,))
+        return
+    sys.path.insert(0, target)
+    os.environ['PYTHONPATH'] = os.pathsep.join(
+        [target] + [p for p in [os.environ.get('PYTHONPATH')] if p])
+    os.environ['COLCON_OTEL_CCACHE'] = '1'
+    try:
+        _start(os.path.abspath(os.path.join(workspace, 'log', 'otel_job')), attributes or {})
+    except Exception as e:  # noqa: B902
+        info('OpenTelemetry job trace disabled: {0}', fargs=(e,))
+        _state.clear()
+
+
+def _start(directory, attributes):
+    from colcon_opentelemetry.file_exporter import FileSpanExporter
+    from colcon_opentelemetry.resource import resource_attributes
+    from opentelemetry import trace
+    from opentelemetry.sdk.resources import Resource
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
+
+    resource = dict(resource_attributes())
+    resource['service.name'] = 'ros2-ci'
+    provider = TracerProvider(resource=Resource.create(resource), shutdown_on_exit=False)
+    provider.add_span_processor(SimpleSpanProcessor(FileSpanExporter(directory)))
+    tracer = provider.get_tracer('ros2_batch_job')
+    root = tracer.start_span('ros2_batch_job', attributes={
+        k: v for k, v in attributes.items() if v not in (None, '', [])})
+    _state.update(
+        provider=provider, tracer=tracer, root=root, phases={},
+        trace=trace, propagator=TraceContextTextMapPropagator())
+    _export_parent(root)
+    info('OpenTelemetry trace {0} (files in log/otel_job and log/*/otel)',
+         fargs=(format(root.get_span_context().trace_id, '032x'),))
+    atexit.register(finish, None)
+
+
+def _export_parent(span):
+    carrier = {}
+    _state['propagator'].inject(
+        carrier, context=_state['trace'].set_span_in_context(span))
+    os.environ['TRACEPARENT'] = carrier['traceparent']
+
+
+def begin(name):
+    """Start a phase span; colcon runs started now nest under it."""
+    if not _state:
+        return
+    try:
+        span = _state['tracer'].start_span(
+            name, context=_state['trace'].set_span_in_context(_state['root']))
+        _state['phases'][name] = span
+        _export_parent(span)
+    except Exception:  # noqa: B902
+        pass
+
+
+def end(name, rc=None):
+    """End a phase span."""
+    if not _state:
+        return
+    span = _state['phases'].pop(name, None)
+    if span is None:
+        return
+    try:
+        if rc is not None:
+            span.set_attribute('process.exit.code', int(rc))
+            if rc:
+                span.set_status(_state['trace'].Status(_state['trace'].StatusCode.ERROR))
+        span.end()
+        _export_parent(_state['root'])
+    except Exception:  # noqa: B902
+        pass
+
+
+def finish(rc):
+    """End the job trace; open phases mean the job stopped inside them."""
+    if not _state:
+        return
+    state = dict(_state)
+    _state.clear()
+    try:
+        trace = state['trace']
+        now = time.time_ns()
+        for span in state['phases'].values():
+            span.set_attribute('ci.still_running', True)
+            span.set_status(trace.Status(trace.StatusCode.ERROR, 'job ended in this phase'))
+            span.end(end_time=now)
+        root = state['root']
+        if rc is not None:
+            root.set_attribute('process.exit.code', int(rc))
+        if rc is None or rc:
+            root.set_status(trace.Status(trace.StatusCode.ERROR))
+        root.end(end_time=now)
+        state['provider'].shutdown()
+    except Exception:  # noqa: B902
+        pass

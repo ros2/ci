@@ -36,6 +36,7 @@ assert osrf_pycommon.__file__.startswith(vendor_path), \
 from osrf_pycommon.cli_utils.common import extract_argument_group
 from osrf_pycommon.terminal_color import sanitize
 
+from . import otel
 from .packaging import build_and_test_and_package
 from .util import change_directory
 from .util import remove_folder
@@ -243,7 +244,9 @@ def build_and_test(args, job, colcon_script):
         cmd.append('--cmake-args')
         cmd.extend(cmake_args)
 
+    otel.begin('colcon build')
     ret_build = job.run(cmd, shell=True)
+    otel.end('colcon build', ret_build)
     info("colcon build returned: '{0}'".format(ret_build))
     print('# END SUBSECTION')
     if ret_build:
@@ -261,7 +264,9 @@ def build_and_test(args, job, colcon_script):
         test_cmd.append('--merge-install')
     test_cmd.extend(args.test_args)
 
+    otel.begin('colcon test')
     ret_test = job.run(test_cmd, exit_on_error=False, shell=True)
+    otel.end('colcon test', ret_test)
     info("colcon test returned: '{0}'".format(ret_test))
     print('# END SUBSECTION')
     if ret_test:
@@ -400,7 +405,19 @@ def run(args, build_function, blacklisted_package_names=None):
         job.run(['"%s"' % job.python, '-m', 'pip', 'list'], shell=True)
         print('# END SUBSECTION')
 
+        print('# BEGIN SUBSECTION: install colcon-opentelemetry')
+        otel.setup('.', {
+            'ci.os': args.os,
+            'ci.cmake_build_type': args.cmake_build_type,
+            'ci.test_branch': args.test_branch,
+            'ci.ignore_rmw': ' '.join(args.ignore_rmw or []),
+            'ci.build_args': ' '.join(args.build_args or []),
+            'ci.test_args': ' '.join(args.test_args or []),
+        })
+        print('# END SUBSECTION')
+
         print('# BEGIN SUBSECTION: import repositories')
+        otel.begin('import repositories')
         repos_file_urls = [args.repo_file_url]
         if args.supplemental_repo_file_url is not None:
             repos_file_urls.append(args.supplemental_repo_file_url)
@@ -415,10 +432,12 @@ def run(args, build_function, blacklisted_package_names=None):
         for filename in repos_filenames:
             job.run(vcs_cmd + ['import', '"%s"' % args.sourcespace, '--force', '--retry', '5',
                                '--input', filename], shell=True)
+        otel.end('import repositories', 0)
         print('# END SUBSECTION')
 
         if args.test_branch is not None:
             print('# BEGIN SUBSECTION: checkout custom branch')
+            otel.begin('checkout custom branch')
             # Store current branch as well-known branch name for later rebasing
             info('Attempting to create a well known branch name for all the default branches')
             job.run(vcs_cmd + ['custom', '.', '--git', '--args', 'checkout', '-b', '__ci_default'])
@@ -442,6 +461,7 @@ def run(args, build_function, blacklisted_package_names=None):
             ret = job.run(vcs_custom_cmd)
             info("'{0}' returned exit code '{1}'", fargs=(" ".join(vcs_custom_cmd), ret))
             print()
+            otel.end('checkout custom branch', 0)
             print('# END SUBSECTION')
 
         print('# BEGIN SUBSECTION: repository hashes')
@@ -510,6 +530,7 @@ def run(args, build_function, blacklisted_package_names=None):
             print('# END SUBSECTION')
 
         rc = build_function(args, job, colcon_script)
+        otel.finish(rc)
 
     job.post()
     return rc
