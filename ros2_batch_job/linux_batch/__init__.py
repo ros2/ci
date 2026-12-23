@@ -62,6 +62,10 @@ class LinuxBatchJob(BatchJob):
             os.environ['CCACHE_BASEDIR'] = os.path.abspath(self.args.workspace)
             os.environ['CCACHE_NOHASHDIR'] = 'true'
             os.environ['CCACHE_ABSSTDERR'] = 'true'
+            # The cache is shared by every job that runs on the agent, and one cold
+            # build adds up to 2.4 GB. The default limit of 5 GB evicts entries
+            # that the next jobs need.
+            os.environ['CCACHE_MAXSIZE'] = '20G'
             print('# BEGIN SUBSECTION: ccache stats (before)')
             self.run(['ccache', '-s'])
             print('# END SUBSECTION')
