@@ -64,6 +64,9 @@ class LinuxBatchJob(BatchJob):
             os.environ['CCACHE_ABSSTDERR'] = 'true'
             print('# BEGIN SUBSECTION: ccache stats (before)')
             self.run(['ccache', '-s'])
+            # Reset the counters, but not the cache, so that the stats printed
+            # after the build cover only this build.
+            self.run(['ccache', '-z'])
             print('# END SUBSECTION')
         else:
             warn('ccache does not appear to be installed; not modifying PATH')
