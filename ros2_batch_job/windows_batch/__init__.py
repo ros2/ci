@@ -35,7 +35,10 @@ class WindowsBatchJob(BatchJob):
     def _map_workspace_drive(self):
         """Map the workspace onto a drive letter, to shorten object paths."""
         target = os.path.abspath(self.args.workspace)
-        self._real_workspace = target
+        self._container_workspace = target
+        # Jenkins reads the logs on the host, where the container's paths don't exist.
+        self._host_workspace = os.path.join(
+            self.args.workspace_path or os.getcwd(), self.args.workspace)
         self.run(['subst', WORKSPACE_DRIVE, '/D'], exit_on_error=False)
         rc = self.run(
             ['subst', WORKSPACE_DRIVE, '"%s"' % target],
@@ -52,19 +55,18 @@ class WindowsBatchJob(BatchJob):
         self._unmap_log_paths()
 
     def _unmap_log_paths(self):
-        """Point paths in the build logs back at the real workspace.
+        """
+        Point paths in the build logs at the workspace on the host.
 
         The warnings publishers cannot resolve files under the subst drive.
         """
-        real = getattr(self, '_real_workspace', None)
-        if real is None:
-            return
-        pattern = os.path.join(real, 'log', 'build_*', '*', 'stdout_stderr.log')
+        pattern = os.path.join(
+            self._container_workspace, 'log', 'build_*', '*', 'stdout_stderr.log')
         for path in glob.glob(pattern):
             with open(path, 'r', encoding='utf-8', errors='replace', newline='') as f:
                 text = f.read()
             for sep in ('\\', '/'):
-                text = text.replace(WORKSPACE_DRIVE + sep, real.rstrip('\\') + sep)
+                text = text.replace(WORKSPACE_DRIVE + sep, self._host_workspace + sep)
             with open(path, 'w', encoding='utf-8', newline='') as f:
                 f.write(text)
 
