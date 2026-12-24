@@ -114,7 +114,7 @@ def main(argv=None):
         'use_connext_debs_default': 'false',
         'use_isolated_default': 'true',
         'colcon_mixin_url': 'https://raw.githubusercontent.com/colcon/colcon-mixin-repository/master/index.yaml',
-        'build_args_default': '--event-handlers console_cohesion+ console_package_list+ --cmake-args -DINSTALL_EXAMPLES=OFF -DSECURITY=ON -DAPPEND_PROJECT_NAME_TO_INCLUDEDIR=ON',
+        'build_args_default': '--event-handlers console_cohesion+ console_package_list+ --cmake-args -DBUILD_TESTING=ON --no-warn-unused-cli -DINSTALL_EXAMPLES=OFF -DSECURITY=ON -DAPPEND_PROJECT_NAME_TO_INCLUDEDIR=ON',
         'test_args_default': '--event-handlers console_cohesion+ --retest-until-pass 2 --ctest-args -LE xfail --pytest-args -m "not xfail"',
         'compile_with_clang_default': 'false',
         'dont_notify_every_unstable_build': 'false',
@@ -172,6 +172,9 @@ def main(argv=None):
         job_data.update(additional_dict)
         job_data.update(os_config_overrides.get(os_name, {}))
         job_data.update(retention_data_by_job_type(job_name))
+        if template_file == 'packaging_job.xml.em':
+            job_data['build_args_default'] = job_data['build_args_default'].replace(
+                '-DBUILD_TESTING=ON', '-DBUILD_TESTING=OFF')
         job_config = expand_template(template_file, job_data)
         configure_job(jenkins, job_name, job_config, **jenkins_kwargs)
 

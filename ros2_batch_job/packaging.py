@@ -36,7 +36,7 @@ def build_and_test_and_package(args, job, colcon_script):
     ] + (['--merge-install'] if not args.isolated else []) + \
         args.build_args
 
-    cmake_args = ['-DBUILD_TESTING=OFF', '--no-warn-unused-cli']
+    cmake_args = []
     if args.os == 'windows':
         cmake_args.append('-GNinja')
     if args.cmake_build_type:
