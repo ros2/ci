@@ -109,7 +109,52 @@ cmake_build_type: ${build.buildVariableResolver.resolve('CI_CMAKE_BUILD_TYPE')},
 build_args: ${build.buildVariableResolver.resolve('CI_BUILD_ARGS')}, <br/>
 test_args: ${build.buildVariableResolver.resolve('CI_TEST_ARGS')}, <br/>
 compile_with_clang: ${build.buildVariableResolver.resolve('CI_COMPILE_WITH_CLANG')}\
-""");]]>
+""");
+
+// What started this build, for the OpenTelemetry traces: a person, the
+// nightly timer, or an upstream build (ci_launcher) and what started that
+try {
+  // never leave the previous build's origin behind
+  build.getWorkspace().child('otel_origin.json').delete()
+  def origin = [upstream: []]
+  def startedBy = null
+  def current = build
+  while (current != null && origin.upstream.size() < 5) {
+    def next = null
+    for (cause in current.getCauses()) {
+      if (cause instanceof hudson.model.Cause.UpstreamCause) {
+        origin.upstream << [
+          job: cause.getUpstreamProject(), number: cause.getUpstreamBuild(),
+          url: jenkins.model.Jenkins.instance.getRootUrl() + cause.getUpstreamUrl() + cause.getUpstreamBuild() + '/']
+        next = jenkins.model.Jenkins.instance.getItemByFullName(cause.getUpstreamProject())?.getBuildByNumber(cause.getUpstreamBuild())
+        break
+      }
+      if (cause instanceof hudson.model.Cause.UserIdCause) {
+        startedBy = 'user'
+        origin.user = cause.getUserId()
+        break
+      }
+      if (cause instanceof hudson.triggers.TimerTrigger.TimerTriggerCause) {
+        startedBy = 'timer'
+        break
+      }
+      if (startedBy == null) {
+        startedBy = cause.getClass().getSimpleName()
+      }
+    }
+    current = next
+  }
+  // trigger: what started this build; started_by: what started the chain
+  origin.trigger = origin.upstream ? 'upstream' : startedBy
+  origin.started_by = startedBy
+  origin.repos_url = build.buildVariableResolver.resolve('CI_ROS2_REPOS_URL')
+  origin.supplemental_repos_url = build.buildVariableResolver.resolve('CI_ROS2_SUPPLEMENTAL_REPOS_URL')
+  origin.test_branch = build.buildVariableResolver.resolve('CI_BRANCH_TO_TEST')
+  origin.scripts_branch = build.buildVariableResolver.resolve('CI_SCRIPTS_BRANCH')
+  build.getWorkspace().child('otel_origin.json').write(groovy.json.JsonOutput.toJson(origin), 'UTF-8')
+} catch (Exception e) {
+  println "No build origin for OpenTelemetry: ${e}"
+}]]>
         </script>
           <sandbox>false</sandbox>
         </script>
@@ -220,7 +265,7 @@ export CONTAINER_NAME=ros2_batch_ci_aarch64
 # This prevents cross-talk between builds running in parallel on different executors on a single host.
 # It may have already been created.
 docker network create -o com.docker.network.bridge.enable_icc=false isolated_network || true
-docker run --rm --net=isolated_network --cap-add NET_ADMIN -e UID=`id -u` -e GID=`id -g` -e CI_ARGS="$CI_ARGS" -e CCACHE_DIR=/home/rosbuild/.ccache -i --workdir=`pwd` -v `pwd`:`pwd` -v $HOME/.ccache:/home/rosbuild/.ccache $CONTAINER_NAME
+docker run --rm --net=isolated_network --cap-add NET_ADMIN -e BUILD_URL="$BUILD_URL" -e JOB_NAME="$JOB_NAME" -e BUILD_NUMBER="$BUILD_NUMBER" -e NODE_NAME="$NODE_NAME" -e UID=`id -u` -e GID=`id -g` -e CI_ARGS="$CI_ARGS" -e CCACHE_DIR=/home/rosbuild/.ccache -i --workdir=`pwd` -v `pwd`:`pwd` -v $HOME/.ccache:/home/rosbuild/.ccache $CONTAINER_NAME
 echo "# END SECTION"
 @[  else]@
 echo "# BEGIN SECTION: Run script"
@@ -309,7 +354,7 @@ powershell -Command "if ($(docker ps -q) -ne $null) { docker stop $(docker ps -q
 rem If isolated_network doesn't already exist, create it
 set NETWORK_NAME=isolated_network
 docker network inspect %NETWORK_NAME% 2>nul 1>nul || docker network create -d nat -o com.docker.network.bridge.enable_icc=false %NETWORK_NAME%  || exit /b !ERRORLEVEL!
-docker run --isolation=process --rm --net=%NETWORK_NAME% -e ROS_DOMAIN_ID=1 -e CI_ARGS="%CI_ARGS%" -v "%cd%":"C:\ci" %CONTAINER_NAME%  || exit /b !ERRORLEVEL!
+docker run --isolation=process --rm --net=%NETWORK_NAME% -e BUILD_URL="%BUILD_URL%" -e JOB_NAME="%JOB_NAME%" -e BUILD_NUMBER="%BUILD_NUMBER%" -e NODE_NAME="%NODE_NAME%" -e ROS_DOMAIN_ID=1 -e CI_ARGS="%CI_ARGS%" -v "%cd%":"C:\ci" %CONTAINER_NAME%  || exit /b !ERRORLEVEL!
 echo "# END SECTION"
 @[else]@
 @{ assert False, 'Unknown os_name: ' + os_name }@

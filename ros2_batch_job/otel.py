@@ -32,17 +32,19 @@ Nothing here may fail the build: any error disables the tracing.
 import atexit
 import glob
 import gzip
+import json
 import os
 import shutil
 import subprocess
 import sys
 import time
+import urllib.parse
 
 from .util import info
 
 COLCON_OPENTELEMETRY = (
     'colcon-opentelemetry @ git+https://github.com/mjcarroll/'
-    'colcon-opentelemetry@d61e58879f35a035eab71d75e9a8305bf99e2d23')
+    'colcon-opentelemetry@ddb11437c5e46f659f273d999b23ea4c21bfb9d5')
 
 # Wheels only: no builds on images with old setuptools. The OTLP network
 # exporters are left out, nothing on the farm receives OTLP yet.
@@ -76,11 +78,57 @@ def setup(workspace, attributes=None):
     os.environ['PYTHONPATH'] = os.pathsep.join(
         [target] + [p for p in [os.environ.get('PYTHONPATH')] if p])
     os.environ['COLCON_OTEL_CCACHE'] = '1'
+    _label_origin()
     try:
         _start(os.path.join(_log_dir[0], 'otel_job'), attributes or {})
     except Exception as e:  # noqa: B902
         info('OpenTelemetry job trace disabled: {0}', fargs=(e,))
         _state.clear()
+
+
+# Written by the job's Groovy step into the Jenkins workspace: the root of
+# this repository
+ORIGIN_FILE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'otel_origin.json')
+
+
+def origin_attributes(path=ORIGIN_FILE):
+    """Return resource attributes for what started the build."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            origin = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    attributes = {
+        'ci.trigger': origin.get('trigger'),
+        'ci.started_by': origin.get('started_by'),
+        'ci.user': origin.get('user'),
+        'ci.repos_url': origin.get('repos_url'),
+        'ci.supplemental_repos_url': origin.get('supplemental_repos_url'),
+        'ci.test_branch': origin.get('test_branch'),
+        'ci.scripts_branch': origin.get('scripts_branch'),
+    }
+    upstream = origin.get('upstream') or []
+    if upstream:
+        # The build that started this one, usually ci_launcher
+        attributes.update({
+            'ci.upstream.job': upstream[0].get('job'),
+            'ci.upstream.run.id': upstream[0].get('number'),
+            'ci.upstream.url': upstream[0].get('url'),
+        })
+    return {k: str(v) for k, v in attributes.items() if v not in (None, '')}
+
+
+def _label_origin():
+    # Through OTEL_RESOURCE_ATTRIBUTES, colcon's traces carry them as well
+    attributes = origin_attributes()
+    if not attributes:
+        return
+    items = [os.environ['OTEL_RESOURCE_ATTRIBUTES']] \
+        if os.environ.get('OTEL_RESOURCE_ATTRIBUTES') else []
+    items += ['{0}={1}'.format(k, urllib.parse.quote(v, safe=''))
+              for k, v in sorted(attributes.items())]
+    os.environ['OTEL_RESOURCE_ATTRIBUTES'] = ','.join(items)
 
 
 def _start(directory, attributes):
