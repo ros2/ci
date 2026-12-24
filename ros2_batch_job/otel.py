@@ -20,14 +20,18 @@ PYTHONPATH, so colcon writes a trace of each build and test into
 <workspace>/log/<verb>_<time>/otel. This module adds one trace for the whole
 job, with a span per phase (repository import, colcon build, colcon test,
 ...) in <workspace>/log/otel_job, and passes TRACEPARENT to colcon so its
-spans nest under the phase that runs it. Everything under log/ is archived
-by the job.
+spans nest under the phase that runs it. At the end of the job the files
+are compressed with gzip (a full run's logs shrink from about 165 MB to
+10 MB) for the job to archive; colcon-otel-replay reads them as they are.
 
 Nothing here may fail the build: any error disables the tracing.
 """
 
 import atexit
+import glob
+import gzip
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -36,7 +40,7 @@ from .util import info
 
 COLCON_OPENTELEMETRY = (
     'colcon-opentelemetry @ git+https://github.com/mjcarroll/'
-    'colcon-opentelemetry@9039bb939c915c6e7a2e1238512531295f38256b')
+    'colcon-opentelemetry@52522bc8f9cda4e10f80119b83235fc26357347e')
 
 # Wheels only: no builds on images with old setuptools. The OTLP network
 # exporters are left out, nothing on the farm receives OTLP yet.
@@ -51,6 +55,7 @@ WHEELS = (
 )
 
 _state = {}
+_log_dir = []
 
 
 def setup(workspace, attributes=None):
@@ -64,12 +69,13 @@ def setup(workspace, attributes=None):
     except (OSError, subprocess.CalledProcessError) as e:
         info('colcon-opentelemetry not installed, no traces: {0}', fargs=(e,))
         return
+    _log_dir[:] = [os.path.abspath(os.path.join(workspace, 'log'))]
     sys.path.insert(0, target)
     os.environ['PYTHONPATH'] = os.pathsep.join(
         [target] + [p for p in [os.environ.get('PYTHONPATH')] if p])
     os.environ['COLCON_OTEL_CCACHE'] = '1'
     try:
-        _start(os.path.abspath(os.path.join(workspace, 'log', 'otel_job')), attributes or {})
+        _start(os.path.join(_log_dir[0], 'otel_job'), attributes or {})
     except Exception as e:  # noqa: B902
         info('OpenTelemetry job trace disabled: {0}', fargs=(e,))
         _state.clear()
@@ -141,6 +147,7 @@ def end(name, rc=None):
 def finish(rc):
     """End the job trace; open phases mean the job stopped inside them."""
     if not _state:
+        compress()
         return
     state = dict(_state)
     _state.clear()
@@ -160,3 +167,20 @@ def finish(rc):
         state['provider'].shutdown()
     except Exception:  # noqa: B902
         pass
+    compress()
+
+
+def compress():
+    """Replace the OTLP JSON files of a job with gzip compressed copies."""
+    if not _log_dir:
+        return
+    log_dir = _log_dir[0]
+    paths = glob.glob(os.path.join(log_dir, '*', 'otel', '*.jsonl')) + \
+        glob.glob(os.path.join(log_dir, 'otel_job', '*.jsonl'))
+    for path in paths:
+        try:
+            with open(path, 'rb') as src, gzip.open(path + '.gz', 'wb') as dst:
+                shutil.copyfileobj(src, dst)
+            os.remove(path)
+        except OSError as e:
+            info('Could not compress {0}: {1}', fargs=(path, e))
