@@ -94,6 +94,7 @@ use_connextdds: ${build.buildVariableResolver.resolve('CI_USE_CONNEXTDDS')}, <br
 use_connext_debs: ${build.buildVariableResolver.resolve('CI_USE_CONNEXT_DEBS')}, <br/>
 use_cyclonedds: ${build.buildVariableResolver.resolve('CI_USE_CYCLONEDDS')}, <br/>
 use_fastrtps_static: ${build.buildVariableResolver.resolve('CI_USE_FASTRTPS_STATIC')}, <br/>
+use_zenoh: ${build.buildVariableResolver.resolve('CI_USE_ZENOH')}, <br/>
 ci_branch: ${build.buildVariableResolver.resolve('CI_SCRIPTS_BRANCH')}, <br/>
 repos_url: ${build.buildVariableResolver.resolve('CI_ROS2_REPOS_URL')}, <br/>
 supplemental_repos_url: ${build.buildVariableResolver.resolve('CI_ROS2_SUPPLEMENTAL_REPOS_URL')}, <br/>
@@ -139,6 +140,9 @@ if [ "$CI_USE_CYCLONEDDS" = "false" ]; then
 fi
 if [ "$CI_USE_FASTRTPS_STATIC" = "false" ]; then
   export CI_ARGS="$CI_ARGS --ignore-rmw rmw_fastrtps_cpp"
+fi
+if [ "$CI_USE_ZENOH" = "false" ]; then
+  export CI_ARGS="$CI_ARGS --ignore-rmw rmw_zenoh_cpp"
 fi
 if [ "$CI_USE_CONNEXT_DEBS" = "true" ]; then
   export CI_ARGS="$CI_ARGS --connext-debs"
@@ -267,6 +271,9 @@ if "!CI_USE_CYCLONEDDS!" == "false" (
 )
 if "!CI_USE_FASTRTPS_STATIC!" == "false" (
   set "CI_ARGS=!CI_ARGS! --ignore-rmw rmw_fastrtps_cpp"
+)
+if "!CI_USE_ZENOH!" == "false" (
+  set "CI_ARGS=!CI_ARGS! --ignore-rmw rmw_zenoh_cpp"
 )
 if "!CI_USE_CONNEXT_DEBS!" == "true" (
   set "CI_ARGS=!CI_ARGS! --connext-debs"
