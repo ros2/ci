@@ -172,6 +172,9 @@ def get_args(sysargv=None):
         '--test-args', default=None,
         help="arguments passed to the 'test' verb")
     parser.add_argument(
+        '--test-workers', type=int, default=1,
+        help='number of packages to test at once, each with its own ROS_DOMAIN_ID')
+    parser.add_argument(
         '--compile-with-clang', default=False, action='store_true',
         help="compile with clang instead of gcc")
     parser.add_argument(
@@ -198,6 +201,11 @@ def get_args(sysargv=None):
         build_args, test_args = extract_argument_group(build_args, '--test-args')
     args = parser.parse_args(argv)
     args.build_args = build_args
+    # Also accepted in the test arguments, which can be set for each Jenkins build.
+    if '--test-workers' in test_args:
+        index = test_args.index('--test-workers')
+        args.test_workers = int(test_args[index + 1])
+        del test_args[index:index + 2]
     args.test_args = test_args
 
     for name in ('sourcespace', 'buildspace', 'installspace'):
@@ -260,6 +268,11 @@ def build_and_test(args, job, colcon_script):
     if not args.isolated:
         test_cmd.append('--merge-install')
     test_cmd.extend(args.test_args)
+    if args.test_workers > 1:
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parallel_test.py')
+        test_cmd = [
+            '"%s"' % job.python, '-u', '"%s"' % script, str(args.test_workers), colcon_script,
+        ] + test_cmd[2:]
 
     ret_test = job.run(test_cmd, exit_on_error=False, shell=True)
     info("colcon test returned: '{0}'".format(ret_test))
