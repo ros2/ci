@@ -177,7 +177,8 @@ def compress():
     log_dir = _log_dir[0]
     paths = glob.glob(os.path.join(log_dir, '*', 'otel', '*.jsonl')) + \
         glob.glob(os.path.join(log_dir, 'otel_job', '*.jsonl'))
-    for path in paths:
+    # log/latest_build and friends are symlinks to the same directories
+    for path in sorted({os.path.realpath(p) for p in paths}):
         try:
             with open(path, 'rb') as src, gzip.open(path + '.gz', 'wb') as dst:
                 shutil.copyfileobj(src, dst)
