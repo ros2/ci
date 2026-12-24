@@ -326,7 +326,7 @@ echo "# END SECTION"
     'publisher_xunit',
 ))@
     <hudson.tasks.ArtifactArchiver>
-      <artifacts>ws/log/*/otel/*.jsonl*, ws/log/otel_job/*.jsonl*</artifacts>
+      <artifacts>ws/log/*/otel/*.jsonl*, ws/log/otel_job/*.jsonl*, ws/log/otel_job/report.md</artifacts>
       <allowEmptyArchive>true</allowEmptyArchive>
       <onlyIfSuccessful>false</onlyIfSuccessful>
       <fingerprint>false</fingerprint>

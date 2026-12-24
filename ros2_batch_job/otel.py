@@ -23,6 +23,8 @@ job, with a span per phase (repository import, colcon build, colcon test,
 spans nest under the phase that runs it. At the end of the job the files
 are compressed with gzip (a full run's logs shrink from about 165 MB to
 10 MB) for the job to archive; colcon-otel-replay reads them as they are.
+log/otel_job/report.md summarizes the run: phase and package times, the
+critical path, failures, flaky tests and ccache misses by package.
 
 Nothing here may fail the build: any error disables the tracing.
 """
@@ -40,7 +42,7 @@ from .util import info
 
 COLCON_OPENTELEMETRY = (
     'colcon-opentelemetry @ git+https://github.com/mjcarroll/'
-    'colcon-opentelemetry@766373ca0839321fbb6ed017caa930bfbb6e92ea')
+    'colcon-opentelemetry@d61e58879f35a035eab71d75e9a8305bf99e2d23')
 
 # Wheels only: no builds on images with old setuptools. The OTLP network
 # exporters are left out, nothing on the farm receives OTLP yet.
@@ -167,7 +169,25 @@ def finish(rc):
         state['provider'].shutdown()
     except Exception:  # noqa: B902
         pass
+    write_report()
     compress()
+
+
+def write_report():
+    """Write and print a Markdown summary of the job's traces."""
+    if not _log_dir:
+        return
+    path = os.path.join(_log_dir[0], 'otel_job', 'report.md')
+    try:
+        from colcon_opentelemetry import report
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        report.main([_log_dir[0], '-o', path])
+        with open(path) as f:
+            text = f.read()
+    except (Exception, SystemExit) as e:  # noqa: B902
+        info('No OpenTelemetry report: {0}', fargs=(e,))
+        return
+    print(text, flush=True)
 
 
 def compress():
