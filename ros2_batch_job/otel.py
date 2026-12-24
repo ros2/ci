@@ -40,7 +40,7 @@ from .util import info
 
 COLCON_OPENTELEMETRY = (
     'colcon-opentelemetry @ git+https://github.com/mjcarroll/'
-    'colcon-opentelemetry@52522bc8f9cda4e10f80119b83235fc26357347e')
+    'colcon-opentelemetry@003dc215cf427b696202b2e841d7b402c9413caf')
 
 # Wheels only: no builds on images with old setuptools. The OTLP network
 # exporters are left out, nothing on the farm receives OTLP yet.
